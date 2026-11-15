@@ -48,7 +48,8 @@ COPY --from=builder --chown=appuser:appuser /app/.venv .venv
 COPY --from=builder --chown=appuser:appuser /app/src src
 COPY --from=builder --chown=appuser:appuser /app/model model
 
-ENV PATH="/app/.venv/bin:$PATH" \
+ENV APP_ENV=production \
+    PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH="/app/src" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

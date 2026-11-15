@@ -41,6 +41,11 @@ SQLITE_DB_PATH = os.getenv("SQLITE_DB_PATH", "./lao_air_writing.db")
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{SQLITE_DB_PATH}")
 FEEDBACK_TABLE_NAME = os.getenv("FEEDBACK_TABLE_NAME", "feedback")
 
+# Interactive docs (Swagger UI, ReDoc) and the OpenAPI schema are disabled
+# when APP_ENV=production.
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+IS_PRODUCTION = APP_ENV == "production"
+
 Base = declarative_base()
 
 
@@ -185,6 +190,9 @@ app = FastAPI(
     description="API for Lao air writing optical character recognition.",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
 )
 
 # Add CORS middleware
