@@ -6,8 +6,12 @@ from fastapi import (
     BackgroundTasks,
     Query,
     Body,
+    Request,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 from contextlib import asynccontextmanager
 import numpy as np
 import cv2
@@ -45,6 +49,17 @@ FEEDBACK_TABLE_NAME = os.getenv("FEEDBACK_TABLE_NAME", "feedback")
 # when APP_ENV=production.
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
 IS_PRODUCTION = APP_ENV == "production"
+
+# Comma-separated list of browser origins allowed to call the API.
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    if origin.strip()
+]
+
+# Per-client-IP rate limits (slowapi / "limits" syntax, e.g. "10/minute").
+PREDICT_RATE_LIMIT = os.getenv("PREDICT_RATE_LIMIT", "30/minute")
+FEEDBACK_RATE_LIMIT = os.getenv("FEEDBACK_RATE_LIMIT", "5/minute")
 
 Base = declarative_base()
 
@@ -105,22 +120,6 @@ class FeedbackResponse(BaseModel):
     message: str
     feedback_id: Optional[str] = None
 
-
-class FeedbackItem(BaseModel):
-    id: int
-    name: Optional[str] = None
-    email: Optional[str] = None
-    rating: Optional[int] = None
-    category: Optional[str] = None
-    comments: str
-    submitted_at: datetime
-
-    model_config = {"from_attributes": True}
-
-
-class FeedbackListResponse(BaseModel):
-    count: int
-    items: List[FeedbackItem]
 
 
 @asynccontextmanager
@@ -195,13 +194,18 @@ app = FastAPI(
     openapi_url=None if IS_PRODUCTION else "/openapi.json",
 )
 
-# Add CORS middleware
+# Rate limiting, keyed on the client IP
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# Add CORS middleware (no cookies/credentials are used by this API)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
 )
 
 
@@ -229,7 +233,9 @@ def log_request_details(
 
 
 @app.post("/api/predict", response_model=PredictResponse)
+@limiter.limit(PREDICT_RATE_LIMIT)
 async def predict_character(
+    request: Request,
     background_tasks: BackgroundTasks,
     image: UploadFile = File(...),
     return_bbox: bool = Query(False, description="Whether to return bounding boxes"),
@@ -249,7 +255,14 @@ async def predict_character(
     validate_image(image)
 
     try:
-        contents = await image.read()
+        # Read at most one byte past the limit: file.size isn't always set,
+        # so validate_image() alone can't be trusted to enforce it.
+        contents = await image.read(MAX_IMAGE_SIZE + 1)
+        if len(contents) > MAX_IMAGE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File too large. Maximum size allowed is {MAX_IMAGE_SIZE / (1024 * 1024)}MB",
+            )
         nparr = np.frombuffer(contents, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
 
@@ -325,7 +338,8 @@ def _insert_feedback(session_factory: sessionmaker, feedback_dict: dict) -> int:
 
 
 @app.post("/api/feedback", response_model=FeedbackResponse)
-async def submit_feedback(feedback: FeedbackData = Body(...)):
+@limiter.limit(FEEDBACK_RATE_LIMIT)
+async def submit_feedback(request: Request, feedback: FeedbackData = Body(...)):
     if db_session_factory is None:  # Check if the database connection was successful
         logger.error("Failed to submit feedback: database is not connected.")
         raise HTTPException(
@@ -360,42 +374,6 @@ async def submit_feedback(feedback: FeedbackData = Body(...)):
         raise HTTPException(
             status_code=500,
             detail="Could not store feedback due to an internal server error.",
-        )
-
-
-def _list_feedback(session_factory: sessionmaker, limit: int, offset: int):
-    session: Session = session_factory()
-    try:
-        query = session.query(FeedbackRecord).order_by(FeedbackRecord.submitted_at.desc())
-        total = query.count()
-        items = query.offset(offset).limit(limit).all()
-        return total, items
-    finally:
-        session.close()
-
-
-@app.get("/api/feedback", response_model=FeedbackListResponse)
-async def get_feedback(
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-):
-    if db_session_factory is None:
-        logger.error("Failed to fetch feedback: database is not connected.")
-        raise HTTPException(
-            status_code=503,
-            detail="Service temporarily unavailable: Cannot fetch feedback at the moment.",
-        )
-
-    try:
-        total, items = await asyncio.to_thread(
-            _list_feedback, db_session_factory, limit, offset
-        )
-        return FeedbackListResponse(count=total, items=items)
-    except SQLAlchemyError as e:
-        logger.error(f"Database error while fetching feedback: {e}")
-        raise HTTPException(
-            status_code=503,
-            detail="Database connection error. Could not fetch feedback.",
         )
 
 

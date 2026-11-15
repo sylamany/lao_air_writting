@@ -54,6 +54,13 @@ ENV APP_ENV=production \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+# Real client IPs for rate limiting: uvicorn only honours X-Forwarded-For
+# from addresses listed in FORWARDED_ALLOW_IPS (default 127.0.0.1). Pass the
+# frontend nginx container's address/subnet at run time, e.g.
+#   -e FORWARDED_ALLOW_IPS=172.28.0.0/16
+# Only do this when the API port is NOT published publicly, or anyone on
+# that subnet could spoof their IP.
+
 USER appuser
 EXPOSE 8000
 

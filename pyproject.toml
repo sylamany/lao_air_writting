@@ -20,6 +20,7 @@ api = [
   "sqlalchemy>=2.0,<3",
   "email-validator>=2.0,<3",
   "python-multipart>=0.0.20,<0.1",
+  "slowapi>=0.1.9,<0.2",
 ]
 postgres = ["psycopg2-binary>=2.9,<3"]
 # Hand tracking (collect_data, test_app) and training/eval tooling
