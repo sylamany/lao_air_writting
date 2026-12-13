@@ -6,27 +6,27 @@ requires-python = ">= 3.11, <3.12"
 version = "0.1.0"
 dependencies = [
   "certifi",
-  "tensorflow>=2.19.0,<3",
-  "python-dotenv>=1.1.0,<2",
-  "opencv-python-headless>=4.11.0,<5",
-  "numpy<2",
-  "pillow>=11.1.0,<12",
+  "tensorflow>=2.22.0,<3",
+  "python-dotenv>=1.2.4,<2",
+  "opencv-python-headless>=5.1.0,<6",
+  "numpy>=2.4,<3",
+  "pillow>=13.0.0,<14",
 ]
 
 [project.optional-dependencies]
 api = [
-  "uvicorn>=0.34.2,<0.35",
-  "fastapi>=0.115.12,<0.116",
-  "sqlalchemy>=2.0,<3",
-  "email-validator>=2.0,<3",
-  "python-multipart>=0.0.20,<0.1",
+  "uvicorn>=0.56.0,<0.57",
+  "fastapi>=0.168.0,<0.169",
+  "sqlalchemy>=2.1,<3",
+  "email-validator>=2.4,<3",
+  "python-multipart>=0.0.34,<0.1",
   "slowapi>=0.1.9,<0.2",
 ]
 postgres = ["psycopg2-binary>=2.9,<3"]
 # Hand tracking (collect_data, test_app) and training/eval tooling
 # (evaluate_model's confusion matrix, augment_image) - not needed by the API.
 local = [
-  "mediapipe>=0.10.14,<0.11",
+  "mediapipe>=1.4.0,<2",
   "seaborn>=0.13.2,<0.14",
   "scikit-learn>=1.6.1,<2",
   "albumentations>=2.0.5,<3",

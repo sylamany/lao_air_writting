@@ -39,9 +39,9 @@ class HandTracker:
         if not landmarks:
             return
         h, w, _ = frame.shape
-        for connection in mp.solutions.hands.HAND_CONNECTIONS:
-            start = landmarks[connection[0]]
-            end = landmarks[connection[1]]
+        for connection in vision.HandLandmarksConnections.HAND_CONNECTIONS:
+            start = landmarks[connection.start]
+            end = landmarks[connection.end]
             x0, y0 = int(start.x * w), int(start.y * h)
             x1, y1 = int(end.x * w), int(end.y * h)
             cv2.line(frame, (x0, y0), (x1, y1), (0, 255, 0), 2)
