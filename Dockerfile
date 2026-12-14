@@ -22,14 +22,16 @@ RUN uv sync --extra api --frozen
 # clang/grpc are unused hard deps of tensorflow (doc/distributed tooling, never
 # imported for plain keras inference - verified via a live predict() call);
 # tensorflow/include is C++ headers, irrelevant to the Python runtime. Strip
-# debug symbols from the rest. Cuts the venv roughly in half. Must run after
+# debug symbols from the rest, except the auditwheel-vendored libs in *.libs/
+# (patchelf'd; strip corrupts them -> "ELF load command ... not page-aligned"
+# and numpy fails to import). Cuts the venv roughly in half. Must run after
 # the last `uv sync` - syncing again would reinstall everything from the lock.
 RUN rm -rf .venv/lib/python3.11/site-packages/clang \
     .venv/lib/python3.11/site-packages/libclang*.dist-info \
     .venv/lib/python3.11/site-packages/grpc \
     .venv/lib/python3.11/site-packages/grpcio*.dist-info \
     .venv/lib/python3.11/site-packages/tensorflow/include && \
-    find .venv -name "*.so*" -exec strip --strip-unneeded {} + 2>/dev/null; \
+    find .venv -name "*.so*" -not -path "*.libs/*" -exec strip --strip-unneeded {} + 2>/dev/null; \
     find .venv -iname "__pycache__" -exec rm -rf {} + 2>/dev/null; true
 
 COPY model/ model/
